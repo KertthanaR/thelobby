@@ -42,27 +42,29 @@ export default async req => {
     }
     return out({ token: t, name });
   }
-  if (b.a === 'blog') {
-    const u = (await sql`SELECT name,profile FROM users WHERE name=${str(b.name, 30)}`)[0];
+  const get = async n => (await sql`SELECT name,profile FROM users WHERE name=${str(n, 30)}`)[0];
+  const open = async n => { const u = await get(n); return u && { name: u.name, me: u.profile.me, posts: (u.profile.posts || []).map(p => ({ ...p, by: u.name })) }; };
+  const notesFor = async people => { for (const u of people) for (const p of u.posts) { const n = await sql`SELECT author,kind,body FROM notes WHERE post=${u.name + ':' + p.id} ORDER BY id`; p.c = n.filter(x => x.kind === 'c').map(x => x.author + ': ' + x.body); p.tried = n.filter(x => x.kind === 't').length; } };
+  if (b.a === 'blog') { const u = await open(b.name); if (!u) return out({ error: 'No blog with that name.' }, 404); await notesFor([u]); return out({ name: u.name, posts: u.posts }); }
+  if (!me) return out({ error: 'Please log in again.' }, 401);
+  if (b.a === 'load') {
+    const own = (await get(me)).profile, people = [];
+    for (const n of new Set([me, ...(own.follow || []), ...(b.also ? [b.also] : [])].slice(0, 100))) { const u = await open(n); if (u) people.push(u); }
+    await notesFor(people);
+    const msgs = await sql`SELECT sender,recipient,body FROM msgs WHERE sender=${me} OR recipient=${me} ORDER BY id`;
+    return out({ name: me, state: own, posts: people.flatMap(u => u.posts), msgs });
+  }
+  if (b.a === 'save') {
+    const d = JSON.stringify(b.state);
+    if (d.length > 1e6) return out({ error: 'Your blog is too large to save.' }, 400);
+    await sql`UPDATE users SET profile=${d}::jsonb WHERE name=${me}`;
+  }
+  if (b.a === 'note' && ['c', 't', 'r'].includes(b.kind)) await sql`INSERT INTO notes(post,author,kind,body) VALUES(${str(b.post, 80)},${me},${b.kind},${str(b.body, 500)})`;
+  if (b.a === 'msg') {
+    const u = await get(b.to);
     if (!u) return out({ error: 'No blog with that name.' }, 404);
-    const posts = await sql`SELECT * FROM posts WHERE author=${u.name} ORDER BY id DESC LIMIT 50`;
-    const friends = (await sql`SELECT whom FROM follows WHERE who=${u.name}`).map(r => r.whom);
-    return out({ ...u, me, friends, posts: await withComments(sql, posts) });
+    if (u.profile.priv?.blocked?.includes(me)) return out({ error: 'You can’t message this blogger.' }, 403);
+    await sql`INSERT INTO msgs(sender,recipient,body) VALUES(${me},${u.name},${str(b.body, 1000)})`;
   }
-  if (!me) return out({ error: 'Please log in first.' }, 401);
-  if (b.a === 'feed') return out({ me, posts: await withComments(sql, await sql`SELECT p.* FROM posts p JOIN follows f ON f.whom=p.author WHERE f.who=${me} ORDER BY p.id DESC LIMIT 50`) });
-  if (b.a === 'profile') await sql`UPDATE users SET profile=${JSON.stringify(b.profile).slice(0, 5000)}::jsonb WHERE name=${me}`;
-  if (b.a === 'post') {
-    const m = (Array.isArray(b.media) ? b.media : []).slice(0, 10).map(x => ({ id: str(x.id, 36), video: !!x.video }));
-    await sql`INSERT INTO posts(author,section,body,media,video) VALUES(${me},${str(b.section, 30)},${str(b.body, 5000)},${JSON.stringify(m)}::jsonb,${str(b.video, 200)})`;
-  }
-  if (b.a === 'delete') await sql`DELETE FROM posts WHERE id=${+b.id} AND author=${me}`;
-  if (b.a === 'comment' && b.body) await sql`INSERT INTO comments(post,author,body) VALUES(${+b.id},${me},${str(b.body, 500)})`;
-  if (b.a === 'follow') await sql`INSERT INTO follows SELECT ${me},name FROM users WHERE name=${str(b.name, 30)} ON CONFLICT DO NOTHING`;
-  if (b.a === 'report') await sql`INSERT INTO reports VALUES(${+b.id},${me},${str(b.reason, 40)}) ON CONFLICT DO NOTHING`;
   return out({ ok: true });
 };
-async function withComments(sql, posts) {
-  for (const p of posts) p.comments = await sql`SELECT author,body FROM comments WHERE post=${p.id} ORDER BY id`;
-  return posts;
-}
