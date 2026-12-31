@@ -47,12 +47,17 @@ export default async req => {
   const notesFor = async people => { for (const u of people) for (const p of u.posts) { const n = await sql`SELECT author,kind,body FROM notes WHERE post=${u.name + ':' + p.id} ORDER BY id`; p.c = n.filter(x => x.kind === 'c').map(x => x.author + ': ' + x.body); p.tried = n.filter(x => x.kind === 't').length; } };
   if (b.a === 'blog') { const u = await open(b.name); if (!u) return out({ error: 'No blog with that name.' }, 404); await notesFor([u]); return out({ name: u.name, posts: u.posts }); }
   if (!me) return out({ error: 'Please log in again.' }, 401);
+  if (b.a === 'search') {
+    const q = str(b.q, 30).toLowerCase();
+    return out({ names: q ? (await sql`SELECT name FROM users WHERE starts_with(name, ${q}) AND name <> ${me} ORDER BY name LIMIT 8`).map(r => r.name) : [] });
+  }
   if (b.a === 'load') {
     const own = (await get(me)).profile, people = [];
     for (const n of new Set([me, ...(own.follow || []), ...(b.also ? [b.also] : [])].slice(0, 100))) { const u = await open(n); if (u) people.push(u); }
     await notesFor(people);
     const msgs = await sql`SELECT sender,recipient,body FROM msgs WHERE sender=${me} OR recipient=${me} ORDER BY id`;
-    return out({ name: me, state: own, posts: people.flatMap(u => u.posts), msgs });
+    const profiles = Object.fromEntries(people.map(u => [u.name, { photo: u.me?.photo, bio: u.me?.bio }]));
+    return out({ name: me, state: own, profiles, posts: people.flatMap(u => u.posts), msgs });
   }
   if (b.a === 'save') {
     const d = JSON.stringify(b.state);
