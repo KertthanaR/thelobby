@@ -46,7 +46,7 @@ ${p.media?.length?`<div style="display:flex;overflow-x:auto;scroll-snap-type:x m
 const classicLook=()=>({classic:true,bg:'#ffffff',p:'#ffffff',t:'#111111',bar:'#62a4f5',font:'Verdana',pattern:'plain',border:'solid',radius:0,size:15,cols:2,cover:'',wall:'',css:'',side:{},order:['about','contact','url','info','interests','song','note','details','edit','network','posts','bio','friends','guest','latest','meet'],hide:['interests','song','note','details','latest','meet']});
 S.posts.forEach(p=>{if(p.text?.startsWith('This one lives under'))p.text=''});
 const rich=t=>esc(t).replace(/(^|[\s(])@(\w+(?:\.\w+)*)/g,(x,a,n)=>a+`<button class="tag" data-a="visit" data-v="${n}">@${n}</button>`);
-const fresh=n=>{return S.me={name:n,title:n,tag:'@'+n,bio:'',since:new Date().toLocaleDateString('en',{month:'short',year:'numeric'}),note:'',blocks:{},guest:[],sections:['Writing','Cooking','Art'],...classicLook()}};
+const fresh=n=>{return S.me={name:n,title:n,tag:'@'+n,bio:'',since:new Date().toLocaleDateString('en',{month:'short',year:'numeric'}),note:'',blocks:{},guest:[],sections:['Writing','Cooking','Art','Trying out'],...classicLook()}};
 const av=n=>`<span class="av">${esc(n[0].toUpperCase())}</span>`;
 if(!S.me.bar){Object.assign(S.me,{bar:'#2f5fb3',bg:'#b9d3ee',p:'#ffffff',t:'#14224a',cols:2,font:'Verdana'});S.me.order.push('friends')}
 const side=k=>S.me.side?.[k]||(['posts','meet','friends','guest','details','latest','edit','network','bio'].includes(k)?'right':'left');
@@ -67,7 +67,6 @@ if(!m.order.includes('details')){m.order.unshift('details');m.order.splice(m.ord
 parts.details=box('About me',`<table>${['Status','Zodiac sign','Hometown','Here for'].map(l=>`<tr><th align="left">${l}</th><td>${esc(m['d_'+l]||'Add in Customise')}</td></tr>`).join('')}</table><p>${esc(m.bio)}</p>`);
 parts.latest=box('Latest entries',S.posts.filter(p=>p.by===m.name).slice(-4).reverse().map(p=>`<p>${esc(p.title)}</p>`).join('')||'No entries yet.');
 parts.contact=box('Contacting '+esc(m.name)+' (you)',`<div class="row">${btn('Edit profile','edit')}${btn('Set relationship status','edit')}</div>`);
-if(!m.sections.includes('Trying out'))m.sections.push('Trying out');
 m.order=m.order.filter(k=>k!=='guest');
 if(mode==='preview')parts.contact=box('Contacting '+esc(m.name),`<div class="row">${['Send message','Add to friends','Recommend','Block'].map(x=>btn(x,'demo')).join('')}</div>`);
 if(who)parts.contact=box('Contacting '+esc(m.name),`<div class="row">${followBtns()}</div>`);
@@ -96,7 +95,7 @@ return `<div class="box row own">${btn('Edit my blog','mode','edit',mode==='edit
 <h3>Add my own thing</h3><div class="row"><input id="dk" placeholder="Name, such as Favourite spice"><input id="dv" placeholder="Your answer">${btn('Add','extra')}</div>${(m.extra||[]).map((x,i)=>`<div class="row">${esc(x[0])}: ${esc(x[1])} ${btn('Remove','unextra',i)}</div>`).join('')}
 <h3>Friends order</h3><div class="row">${S.follow.map(f=>btn('Put '+f+' first','first',f)).join('')}</div>
 
-<h3>My sections</h3><input id="ns" placeholder="New section, such as Gardening"> ${btn('Add section','addsec')}
+<h3>My sections</h3><input id="ns" placeholder="New section, such as Gardening"> ${btn('Add section','addsec')}<div class="row">${m.sections.map(x=>btn('Remove '+x,'delsec',x)).join('')}</div><small>Posts from a removed section stay on Home.</small>
 <h3>Choose what’s on my page</h3><p><small>Drag a section by ⠇ to reorder it or move it between columns.</small></p><div class="row" style="align-items:stretch">${['left','right'].map(c=>`<div class="drop" data-col="${c}" style="flex:1;min-width:150px;border:1px dashed var(--line);padding:6px"><b>${c==='left'?'Left':'Right'} column</b>${m.order.filter(k=>side(k)===c).map(k=>`<div class="row item" data-b="${k}" style="border:1px solid var(--line);padding:4px;margin:4px 0"><span class="grip" style="cursor:grab;touch-action:none;user-select:none;font-size:1.4rem;padding:0 8px">⠇</span><span>${esc(m.blocks[k]?.title||k)}</span>${btn(m.hide.includes(k)?'Show':'Hide','hide',k)}${m.blocks[k]?btn('Delete','del',k):''}</div>`).join('')}</div>`).join('')}</div>
 </details><details class="box tools" id="plus"><summary><b>＋ Add a component</b></summary><input class="full" id="bt" placeholder="Heading"><textarea id="bx" placeholder="Words, a list, anything"></textarea><label>Picture <input type="file" accept="image/*" id="bi"></label><input class="full" id="bv" placeholder="Link or YouTube link (optional)"><textarea id="bc" placeholder="Your own HTML widget code (optional)"></textarea><label>Put it on the <select id="bs"><option>left</option><option>right</option></select></label> ${btn('Add to my page','add','','go')}</details>
 <div class="box row tools"><label>Wallpaper <input type="file" accept="image/*" id="wall"></label>${m.wall?btn('Remove wallpaper','nowall'):''}<label>Profile picture <input type="file" accept="image/*" id="photo"></label><label>Add a sticker <input type="file" accept="image/*" id="stk"></label><small>You can also copy a picture and paste it on this page. Drag a sticker to move it, or tap it to resize or remove it.</small>${(m.stickers||[])[sel]?btn('Bigger','big')+btn('Smaller','small')+btn('Remove sticker','unstick'):''}</div>
@@ -147,6 +146,7 @@ if(a==='demo')msg='Visitors will see this button on your blog.';
 if(a==='guest'&&val('gc'))m.guest.push(m.name+': '+val('gc'));
 if(a==='first')S.follow=[v,...S.follow.filter(f=>f!==v)];
 if(a==='sec')sec=v;
+if(a==='delsec'){m.sections=m.sections.filter(x=>x!==v);if(sec===v)sec='All'}
 if(a==='addsec'){const n=val('ns');if(n&&n!=='All'&&!m.sections.includes(n)){m.sections.push(n);msg='Added '+n+'.'}}
 if(a==='publish')sec=val('ps')||sec;
 if(a==='nowall')m.wall='';
